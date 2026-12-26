@@ -1,47 +1,42 @@
-# code: language=ansible
 ---
-- name: Make ~/.aws directory
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: directory
-  loop:
-    - "~/.aws"
-  register: result
-  ignore_errors: true
+- name: Validate the AWS profile and credential pair
+  ansible.builtin.assert:
+    that:
+      - env_profile is match('^[a-zA-Z0-9_.-]+$')
+      - (aws_id is defined) == (aws_key is defined)
+      - aws_id is not defined or (aws_id | default('', true) | length > 0 and aws_key | default('', true) | length > 0)
+  no_log: true
 
-- name: Touch AWS Config files
+- name: Ensure private configuration directory
   ansible.builtin.file:
-    path: "{{ item }}"
-    state: touch
+    path: ~/.aws
+    state: directory
+    mode: '0700'
+
+- name: Configure profile without overwriting unrelated settings
+  community.general.ini_file:
+    path: ~/.aws/config
+    section: "{{ 'default' if env_profile == 'default' else 'profile ' ~ env_profile }}"
+    option: "{{ item.key }}"
+    value: "{{ item.value }}"
     mode: '0600'
   loop:
-    - "~/.aws/config"
-    - "~/.aws/credentials"
-  when: aws_id is defined and aws_key is defined
+    - { key: region, value: ap-northeast-2 }
+    - { key: output, value: json }
 
-- name: Copy file with ssh
-  ansible.builtin.blockinfile:
-    path: ~/.aws/config
-    block: |
-      [profile {{ env_profile }}]
-      region = ap-northeast-2
-      output = json
-  when: env_profile is defined
-  register: result
-
-- name: Add AWS Credentials
-  ansible.builtin.blockinfile:
+- name: Set credential pair for the selected profile only
+  community.general.ini_file:
     path: ~/.aws/credentials
-    block: |
-      [{{ env_profile }}]
-      aws_access_key_id = {{ aws_id }}
-      aws_secret_access_key = {{ aws_key }}
+    section: "{{ env_profile }}"
+    option: "{{ item.key }}"
+    value: "{{ item.value }}"
+    mode: '0600'
+  loop:
+    - { key: aws_access_key_id, value: "{{ aws_id | default('') }}" }
+    - { key: aws_secret_access_key, value: "{{ aws_key | default('') }}" }
   when: aws_id is defined and aws_key is defined
-  register: result
-
-- name: Print variables
-  ansible.builtin.debug:
-    var: result
+  no_log: true
+  diff: false
 
 - name: Replace AWS Environment [DEV]
   become: true
@@ -57,7 +52,7 @@
     - { env: 'STG', aws_id: '{{ stg_aws_id | default("") }}' }
     - { env: 'PRD', aws_id: '{{ prd_aws_id | default("") }}' }
   when: item.aws_id | default("") != ""
-  register: result
+  no_log: true
   tags:
     - dev
     - stg
