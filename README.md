@@ -4,6 +4,8 @@
 
 키 없이 시작할 수 있습니다. `aws_id`와 `aws_key` 중 하나만 지정하면 적용 전에 중단됩니다.
 
+[전체 Ansible Role 목록과 사용 가이드](https://github.com/codesuiteapp/ansible-roles/blob/main/docs/roles.md)
+
 ## 사용 가이드
 
 1. [설치와 첫 실행](docs/getting-started.md)
